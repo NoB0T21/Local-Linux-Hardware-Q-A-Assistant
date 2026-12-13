@@ -55,10 +55,18 @@ class OllamaClient:
         self.timeout_s = timeout_s
 
     def health_check(self) -> tuple[bool, str | None]:
-        """Check whether Ollama is reachable at /api/tags."""
+        """Check whether Ollama is reachable at /api/tags and the model is available."""
         try:
             resp = httpx.get(f"{self.host}/api/tags", timeout=3.0)
             resp.raise_for_status()
+            data = resp.json()
+            models = {
+                m.get("name", "")
+                for m in (data.get("models") or [])
+                if isinstance(m, dict)
+            }
+            if models and self.model not in models and f"{self.model}:latest" not in models:
+                return False, f"Model {self.model!r} not pulled in Ollama (found: {sorted(models)})"
             return True, None
         except httpx.HTTPError as exc:
             return False, f"Ollama unreachable at {self.host}: {exc}"
@@ -72,6 +80,7 @@ class OllamaClient:
             "model": self.model,
             "messages": messages,
             "stream": False,
+            "options": {"temperature": 0},
         }
         if tools:
             payload["tools"] = tools

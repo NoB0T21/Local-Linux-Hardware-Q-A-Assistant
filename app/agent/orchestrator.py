@@ -168,8 +168,17 @@ class Orchestrator:
                 response = active_client.chat(messages, tools=self.tool_definitions)
 
             if not response.tool_calls:
-                final_answer = response.content.strip()
-                break
+                # Guard against small models skipping tool calls and answering from memory.
+                if not tool_results:
+                    router_probe = KeywordRouterClient().chat(
+                        [{"role": "user", "content": user_message}],
+                        tools=self.tool_definitions,
+                    )
+                    if router_probe.tool_calls:
+                        response = router_probe
+                if not response.tool_calls:
+                    final_answer = response.content.strip()
+                    break
 
             messages.append(
                 {

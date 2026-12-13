@@ -54,6 +54,14 @@ def discover_capabilities(specs: Iterable[ToolSpec]) -> dict[str, ToolCapability
 
         resolved = discover_binary(binary)
         if resolved is None:
+            if spec.fallback_runner is not None:
+                capabilities[spec.tool_id] = ToolCapability(
+                    tool_id=spec.tool_id,
+                    available=True,
+                    resolved_binary=None,
+                    reason=None,
+                )
+                continue
             capabilities[spec.tool_id] = ToolCapability(
                 tool_id=spec.tool_id,
                 available=False,

@@ -203,3 +203,25 @@ def test_environment_info_called_first_on_new_session() -> None:
     reply = orch.handle_message(session, "What CPU do I have?")
     assert reply.environment is not None
     assert "get_environment_info:{}" in session.hardware_cache
+
+
+def test_zero_tool_hallucination_guard_forces_matching_tool() -> None:
+    """If an LLM skips calling an available tool, orchestrator executes it first."""
+    llm = _SequenceLLM(
+        [
+            # Round 1: LLM skips calling get_block_devices and tries to hallucinate
+            LLMResponse(content="Observed: /dev/fake 999 GB"),
+            # Round 2: after tool result is injected, LLM answers from real JSON
+            LLMResponse(content="Observed: Samsung SSD 980 PRO 500GB (nvme0n1)."),
+        ]
+    )
+    orch = Orchestrator(
+        llm_client=llm,
+        capabilities=_all_available_caps(),
+        settings=Settings(hw_replay_dir=LAPTOP_FIXTURES),
+    )
+    session = SessionStore().get_or_create("s_guard")
+
+    reply = orch.handle_message(session, "What storage drives do I have?")
+    assert "get_block_devices" in reply.tools_used
+    assert "Samsung SSD 980 PRO" in reply.answer

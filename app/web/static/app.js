@@ -28,11 +28,17 @@
     bodyEl.textContent = text;
     wrapper.appendChild(bodyEl);
 
-    if (meta && Array.isArray(meta.tools_used) && meta.tools_used.length > 0) {
+    if (meta && (meta.used_fallback_router || (Array.isArray(meta.tools_used) && meta.tools_used.length > 0))) {
       const toolsRow = document.createElement("div");
       toolsRow.className = "tools-row";
+      if (meta.used_fallback_router) {
+        const fbChip = document.createElement("span");
+        fbChip.className = "tool-chip";
+        fbChip.textContent = "router fallback (LLM unavailable)";
+        toolsRow.appendChild(fbChip);
+      }
       const hits = new Set(meta.cache_hits || []);
-      for (const toolId of meta.tools_used) {
+      for (const toolId of meta.tools_used || []) {
         const chip = document.createElement("span");
         chip.className = "tool-chip";
         chip.textContent = hits.has(toolId) ? toolId + " (cached)" : toolId;
