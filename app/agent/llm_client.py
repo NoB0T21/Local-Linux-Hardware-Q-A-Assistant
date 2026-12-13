@@ -172,21 +172,54 @@ class KeywordRouterClient:
                     ]
                 )
 
+            system_text = messages[0].get("content", "") if messages else ""
+            unavailable_notes = self._matching_unavailable_from_system(user_text, system_text)
+            unk_lines = "\n".join(unavailable_notes) if unavailable_notes else (
+                "- I cannot determine this hardware detail from system data "
+                "(no matching allow-listed tool for the request)."
+            )
             return LLMResponse(
                 content=(
-                    "**Observed**\n- No matching hardware tool was selected for this question.\n\n"
+                    "**Observed**\n- No matching available hardware tool for this question.\n\n"
                     "**Calculated**\n- None.\n\n"
-                    "**Unknown**\n- I cannot determine this hardware detail from system data "
-                    "(no matching allow-listed tool for the request)."
+                    f"**Unknown**\n{unk_lines}"
                 )
             )
 
-        return LLMResponse(content=self._summarize_tool_results(tool_msgs))
+        system_text = messages[0].get("content", "") if messages else ""
+        return LLMResponse(content=self._summarize_tool_results(tool_msgs, user_text, system_text))
 
-    def _summarize_tool_results(self, tool_msgs: list[dict[str, Any]]) -> str:
+    def _matching_unavailable_from_system(
+        self,
+        user_text: str,
+        system_text: str,
+    ) -> list[str]:
+        wanted: set[str] = set()
+        for pattern, tool_ids in _KEYWORD_RULES:
+            if pattern.search(user_text):
+                wanted.update(tool_ids)
+        notes: list[str] = []
+        for line in system_text.splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("- "):
+                continue
+            for tid in wanted:
+                if stripped.startswith(f"- {tid}:"):
+                    notes.append(
+                        f"- `{tid}`: I cannot determine this hardware detail from system data — "
+                        f"{stripped[2:]}"
+                    )
+        return notes
+
+    def _summarize_tool_results(
+        self,
+        tool_msgs: list[dict[str, Any]],
+        user_text: str = "",
+        system_text: str = "",
+    ) -> str:
         observed: list[str] = []
         calculated: list[str] = []
-        unknown: list[str] = []
+        unknown: list[str] = self._matching_unavailable_from_system(user_text, system_text)
 
         for msg in tool_msgs:
             try:
