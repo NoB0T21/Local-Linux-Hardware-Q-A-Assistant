@@ -2,9 +2,62 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Local Linux Hardware Q&A Assistant</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Local Linux Hardware Q&amp;A Assistant</title>
+  <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <p>Web UI will be implemented in Phase 5.</p>
+  <div class="app-shell">
+    <header class="app-header">
+      <div>
+        <h1>Local Linux Hardware Q&amp;A Assistant</h1>
+        <p class="subtitle">Offline, allow-listed hardware inspection</p>
+      </div>
+      <div class="header-actions">
+        <span id="ollama-badge" class="badge badge-muted">Ollama: checking...</span>
+        <button id="reset-btn" type="button" class="btn-secondary">Reset Session</button>
+      </div>
+    </header>
+
+    <div id="replay-banner" class="banner banner-replay hidden">
+      <strong>SIMULATED DATA from fixtures</strong> — Replay mode is active; answers do not reflect live host hardware.
+    </div>
+    <div id="env-banner" class="banner banner-env hidden"></div>
+    <div id="unavailable-banner" class="banner banner-warn hidden"></div>
+
+    <main class="main-layout">
+      <section class="chat-panel">
+        <div id="messages" class="messages" aria-live="polite"></div>
+
+        <div class="quick-prompts">
+          <button type="button" class="chip-btn" data-prompt="What CPU do I have, and how many cores?">CPU &amp; cores</button>
+          <button type="button" class="chip-btn" data-prompt="How much RAM do I have?">RAM &amp; swap</button>
+          <button type="button" class="chip-btn" data-prompt="Can I upgrade my RAM, and by how much?">RAM upgrade</button>
+          <button type="button" class="chip-btn" data-prompt="What storage drives do I have?">Storage</button>
+          <button type="button" class="chip-btn" data-prompt="What GPU do I have?">GPU</button>
+        </div>
+
+        <form id="chat-form" class="chat-form">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="1000"
+            placeholder="Ask about CPU, RAM, storage, GPU, or upgrade capacity..."
+            autocomplete="off"
+            required
+          />
+          <button id="send-btn" type="submit" class="btn-primary">Ask</button>
+        </form>
+      </section>
+
+      <aside class="capabilities-panel">
+        <h2>Host Capabilities</h2>
+        <div id="cap-meta" class="cap-meta"></div>
+        <ul id="cap-list" class="cap-list"></ul>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
 </body>
 </html>
