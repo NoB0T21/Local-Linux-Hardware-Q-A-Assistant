@@ -23,6 +23,7 @@ class ToolSpec:
     secondary_argv: tuple[str, ...] = ()
     secondary_merger: Callable[[Any, str, list[str]], Any] | None = None
     param_model: type[BaseModel] | None = None
+    post_filter: Callable[[Any, BaseModel, list[str]], Any] | None = None
 
     @property
     def binary_name(self) -> str | None:

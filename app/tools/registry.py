@@ -4,13 +4,17 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, StrictBool
+
 from app.execution.capabilities import ToolCapability, discover_capabilities
+from app.parsers.dmidecode import parse_dmidecode_memory
 from app.parsers.free import parse_free
 from app.parsers.lsblk import parse_lsblk
 from app.parsers.lscpu import parse_lscpu
 from app.parsers.lspci import parse_lspci
 from app.parsers.nvidia_smi import parse_nvidia_smi
 from app.parsers.proc_sys import read_proc_meminfo, read_system_dmi
+from app.schemas.dmi import DMIMemoryInfo
 from app.schemas.environment import EnvironmentInfo
 from app.schemas.gpu import GPUInfo
 from app.tools.definitions import ToolSpec
@@ -114,6 +118,26 @@ def detect_environment(root: Path = Path("/")) -> EnvironmentInfo:
     )
 
 
+class DMIMemoryParams(BaseModel):
+    """Strict parameter model for get_dmi_memory."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    include_empty_slots: StrictBool = True
+
+
+def _filter_dmi_memory(
+    info: DMIMemoryInfo,
+    params: BaseModel,
+    notes: list[str],
+) -> DMIMemoryInfo:
+    if isinstance(params, DMIMemoryParams) and not params.include_empty_slots:
+        filtered = [dev for dev in info.devices if dev.populated]
+        notes.append("Empty memory slots omitted from devices list (include_empty_slots=false).")
+        return info.model_copy(update={"devices": filtered})
+    return info
+
+
 def _merge_nvidia_smi(gpu_info: GPUInfo, raw_nvidia: str, notes: list[str]) -> GPUInfo:
     """Enrich lspci GPUInfo with VRAM and driver version from nvidia-smi."""
     nv_devices = parse_nvidia_smi(raw_nvidia)
@@ -190,6 +214,19 @@ REGISTRY: dict[str, ToolSpec] = {
             "--format=csv,noheader,nounits",
         ),
         secondary_merger=_merge_nvidia_smi,
+    ),
+    "get_dmi_memory": ToolSpec(
+        tool_id="get_dmi_memory",
+        description=(
+            "Get RAM slot count, populated/empty DIMM slots, speeds, and motherboard "
+            "maximum memory capacity via scoped sudo dmidecode."
+        ),
+        source="dmidecode",
+        argv=("sudo", "-n", "/usr/sbin/dmidecode", "-t", "memory"),
+        requires_privilege=True,
+        parser=parse_dmidecode_memory,
+        param_model=DMIMemoryParams,
+        post_filter=_filter_dmi_memory,
     ),
     "get_system_dmi_info": ToolSpec(
         tool_id="get_system_dmi_info",

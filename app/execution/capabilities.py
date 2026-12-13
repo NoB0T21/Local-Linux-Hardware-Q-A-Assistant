@@ -38,6 +38,8 @@ def discover_binary(
 
 def discover_capabilities(specs: Iterable[ToolSpec]) -> dict[str, ToolCapability]:
     """Check host availability for each ToolSpec in the registry."""
+    from app.execution.executor import check_sudo_capability
+
     capabilities: dict[str, ToolCapability] = {}
     for spec in specs:
         binary = spec.binary_name
@@ -58,11 +60,24 @@ def discover_capabilities(specs: Iterable[ToolSpec]) -> dict[str, ToolCapability
                 resolved_binary=None,
                 reason=f"Binary {binary!r} not found in {', '.join(TRUSTED_BIN_DIRS)}",
             )
-        else:
+            continue
+
+        if spec.requires_privilege and binary == "sudo":
+            # Strip `sudo` and `-n` to verify the exact target command via `sudo -n -l`.
+            cmd_args = tuple(arg for arg in spec.argv[1:] if arg != "-n")
+            permitted, reason = check_sudo_capability(cmd_args)
             capabilities[spec.tool_id] = ToolCapability(
                 tool_id=spec.tool_id,
-                available=True,
+                available=permitted,
                 resolved_binary=resolved,
-                reason=None,
+                reason=reason,
             )
+            continue
+
+        capabilities[spec.tool_id] = ToolCapability(
+            tool_id=spec.tool_id,
+            available=True,
+            resolved_binary=resolved,
+            reason=None,
+        )
     return capabilities

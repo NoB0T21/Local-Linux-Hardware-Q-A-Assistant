@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.config import Settings, get_settings
 from app.execution.capabilities import discover_binary
@@ -30,34 +30,62 @@ def _unpack_parsed(result: Any) -> tuple[Any, list[str]]:
     return result, []
 
 
-def _validate_params(spec: ToolSpec, params: dict[str, Any] | None) -> ToolError | None:
+def _validate_params(
+    spec: ToolSpec,
+    params: dict[str, Any] | None,
+) -> tuple[BaseModel | None, ToolError | None]:
     """Validate optional tool parameters strictly against spec.param_model."""
     if not params:
         if spec.param_model is not None:
             try:
-                spec.param_model()
+                return spec.param_model(), None
             except ValidationError as exc:
-                return ToolError(
+                return None, ToolError(
                     kind=ErrorKind.PARSE_ERROR,
                     message=f"Invalid parameters for {spec.tool_id}: {exc}",
                 )
-        return None
+        return None, None
 
     if spec.param_model is None:
-        return ToolError(
+        return None, ToolError(
             kind=ErrorKind.PARSE_ERROR,
             message=f"Tool {spec.tool_id!r} does not accept any parameters.",
             hint=f"Unexpected parameters: {', '.join(sorted(params.keys()))}",
         )
 
     try:
-        spec.param_model(**params)
+        return spec.param_model(**params), None
     except ValidationError as exc:
-        return ToolError(
+        return None, ToolError(
             kind=ErrorKind.PARSE_ERROR,
             message=f"Invalid parameters for {spec.tool_id!r}: {exc}",
         )
-    return None
+
+
+def check_sudo_capability(
+    command_args: tuple[str, ...],
+    timeout_s: float = 2.0,
+) -> tuple[bool, str | None]:
+    """Check whether `sudo -n -l <command_args>` succeeds without running the command."""
+    sudo_bin = discover_binary("sudo")
+    if sudo_bin is None:
+        return False, "Binary 'sudo' not found in trusted directories."
+
+    try:
+        completed = subprocess.run(
+            [sudo_bin, "-n", "-l", *command_args],
+            shell=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            env=SAFE_ENV,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"sudo capability check failed: {exc}"
+
+    if completed.returncode == 0:
+        return True, None
+    return False, "scoped sudoers rule not installed"
 
 
 def _run_fixed_argv(
@@ -167,7 +195,12 @@ def _run_fixed_argv(
     return stdout, None
 
 
-def _run_replay(spec: ToolSpec, replay_dir: Path, cfg: Settings) -> ToolResult | None:
+def _run_replay(
+    spec: ToolSpec,
+    replay_dir: Path,
+    cfg: Settings,
+    param_obj: BaseModel | None = None,
+) -> ToolResult | None:
     """If a replay fixture exists for spec.tool_id, parse and return it with source='replay'."""
     if spec.parser is None:
         return None
@@ -178,6 +211,8 @@ def _run_replay(spec: ToolSpec, replay_dir: Path, cfg: Settings) -> ToolResult |
             raw_text = candidate.read_text(encoding="utf-8", errors="replace")
             try:
                 data, notes = _unpack_parsed(spec.parser(raw_text))
+                if spec.post_filter is not None and param_obj is not None:
+                    data = spec.post_filter(data, param_obj, notes)
             except Exception as exc:  # noqa: BLE001
                 return ToolResult(
                     tool_id=spec.tool_id,
@@ -225,7 +260,7 @@ def run_tool(
     spec = registry[tool_id]
     cfg = settings or get_settings()
 
-    param_error = _validate_params(spec, params)
+    param_obj, param_error = _validate_params(spec, params)
     if param_error is not None:
         return ToolResult(
             tool_id=spec.tool_id,
@@ -235,7 +270,7 @@ def run_tool(
         )
 
     if cfg.hw_replay_dir is not None:
-        replay_result = _run_replay(spec, cfg.hw_replay_dir, cfg)
+        replay_result = _run_replay(spec, cfg.hw_replay_dir, cfg, param_obj=param_obj)
         if replay_result is not None:
             return replay_result
 
@@ -327,6 +362,8 @@ def run_tool(
 
     try:
         parsed, notes = _unpack_parsed(spec.parser(stdout))
+        if spec.post_filter is not None and param_obj is not None:
+            parsed = spec.post_filter(parsed, param_obj, notes)
     except Exception as exc:  # noqa: BLE001
         return ToolResult(
             tool_id=spec.tool_id,
