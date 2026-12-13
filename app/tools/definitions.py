@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -15,8 +16,12 @@ class ToolSpec:
     source: str
     argv: tuple[str, ...] = ()
     requires_privilege: bool = False
-    parser: Callable[[str], BaseModel] | None = None
-    python_runner: Callable[[], BaseModel] | None = None
+    parser: Callable[[str], Any] | None = None
+    python_runner: Callable[[], Any] | None = None
+    fallback_runner: Callable[[], Any] | None = None
+    fallback_source: str | None = None
+    secondary_argv: tuple[str, ...] = ()
+    secondary_merger: Callable[[Any, str, list[str]], Any] | None = None
     param_model: type[BaseModel] | None = None
 
     @property

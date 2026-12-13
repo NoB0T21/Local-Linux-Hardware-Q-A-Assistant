@@ -1,0 +1,4 @@
+00:00.0 "Host bridge" "Intel Corporation" "12th Gen Core Processor Host Bridge" -r02 "Lenovo" "Device 3801"
+00:02.0 "VGA compatible controller" "Intel Corporation" "Alder Lake-P Integrated Graphics Controller" -r0c "Lenovo" "Device 3801"
+01:00.0 "3D controller" "NVIDIA Corporation" "GA107M [GeForce RTX 3050 Mobile]" -ra1 "Lenovo" "Device 3801"
+00:14.3 "Network controller" "Intel Corporation" "Alder Lake-P PCH CNVi WiFi" -r01 "Intel Corporation" "Device 0094"

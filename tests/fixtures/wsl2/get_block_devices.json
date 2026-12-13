@@ -1,0 +1,61 @@
+{
+   "blockdevices": [
+      {
+         "name": "loop0",
+         "size": 757794816,
+         "type": "loop",
+         "mountpoint": null,
+         "model": null,
+         "rota": true,
+         "tran": null
+      },{
+         "name": "loop1",
+         "size": 729292800,
+         "type": "loop",
+         "mountpoint": null,
+         "model": null,
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sda",
+         "size": 407490560,
+         "type": "disk",
+         "mountpoint": null,
+         "model": "Virtual Disk    ",
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sdb",
+         "size": 195080192,
+         "type": "disk",
+         "mountpoint": null,
+         "model": "Virtual Disk    ",
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sdc",
+         "size": 1073745920,
+         "type": "disk",
+         "mountpoint": "[SWAP]",
+         "model": "Virtual Disk    ",
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sdd",
+         "size": 150755328,
+         "type": "disk",
+         "mountpoint": null,
+         "model": "Virtual Disk    ",
+         "rota": true,
+         "tran": null
+      },{
+         "name": "sde",
+         "size": 1099511627776,
+         "type": "disk",
+         "mountpoint": "/etc/hosts",
+         "model": "Virtual Disk    ",
+         "rota": true,
+         "tran": null
+      }
+   ]
+}

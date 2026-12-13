@@ -5,8 +5,14 @@ from pathlib import Path
 from typing import Any
 
 from app.execution.capabilities import ToolCapability, discover_capabilities
+from app.parsers.free import parse_free
+from app.parsers.lsblk import parse_lsblk
 from app.parsers.lscpu import parse_lscpu
+from app.parsers.lspci import parse_lspci
+from app.parsers.nvidia_smi import parse_nvidia_smi
+from app.parsers.proc_sys import read_proc_meminfo, read_system_dmi
 from app.schemas.environment import EnvironmentInfo
+from app.schemas.gpu import GPUInfo
 from app.tools.definitions import ToolSpec
 
 _CONTAINER_CGROUP_HINTS = ("docker", "kubepods", "containerd", "lxc", "podman", "libpod")
@@ -108,6 +114,30 @@ def detect_environment(root: Path = Path("/")) -> EnvironmentInfo:
     )
 
 
+def _merge_nvidia_smi(gpu_info: GPUInfo, raw_nvidia: str, notes: list[str]) -> GPUInfo:
+    """Enrich lspci GPUInfo with VRAM and driver version from nvidia-smi."""
+    nv_devices = parse_nvidia_smi(raw_nvidia)
+    if not nv_devices:
+        return gpu_info
+
+    merged = list(gpu_info.devices)
+    nv_idx = 0
+    for dev in merged:
+        if dev.vendor and "nvidia" in dev.vendor.lower() and nv_idx < len(nv_devices):
+            nv = nv_devices[nv_idx]
+            dev.vram_mib = nv.vram_mib
+            dev.driver_version = nv.driver_version
+            dev.driver = nv.driver
+            nv_idx += 1
+
+    while nv_idx < len(nv_devices):
+        merged.append(nv_devices[nv_idx])
+        nv_idx += 1
+
+    notes.append("Enriched GPU data with nvidia-smi.")
+    return GPUInfo(devices=merged)
+
+
 REGISTRY: dict[str, ToolSpec] = {
     "get_cpu_info": ToolSpec(
         tool_id="get_cpu_info",
@@ -119,6 +149,57 @@ REGISTRY: dict[str, ToolSpec] = {
         argv=("lscpu",),
         requires_privilege=False,
         parser=parse_lscpu,
+    ),
+    "get_memory_summary": ToolSpec(
+        tool_id="get_memory_summary",
+        description="Get total, used, available RAM and swap total in bytes.",
+        source="free",
+        argv=("free", "-b"),
+        requires_privilege=False,
+        parser=parse_free,
+        fallback_runner=read_proc_meminfo,
+        fallback_source="/proc/meminfo",
+    ),
+    "get_block_devices": ToolSpec(
+        tool_id="get_block_devices",
+        description=(
+            "Get block storage devices, sizes in bytes, types, models, "
+            "SSD/rotational flags, transports, and mountpoints."
+        ),
+        source="lsblk",
+        argv=(
+            "lsblk",
+            "-J",
+            "-b",
+            "-o",
+            "NAME,SIZE,TYPE,MOUNTPOINT,MODEL,ROTA,TRAN",
+        ),
+        requires_privilege=False,
+        parser=parse_lsblk,
+    ),
+    "get_gpu_info": ToolSpec(
+        tool_id="get_gpu_info",
+        description="Get GPU / display controller details from lspci and optional nvidia-smi.",
+        source="lspci",
+        argv=("lspci", "-mm"),
+        requires_privilege=False,
+        parser=parse_lspci,
+        secondary_argv=(
+            "nvidia-smi",
+            "--query-gpu=name,memory.total,driver_version",
+            "--format=csv,noheader,nounits",
+        ),
+        secondary_merger=_merge_nvidia_smi,
+    ),
+    "get_system_dmi_info": ToolSpec(
+        tool_id="get_system_dmi_info",
+        description=(
+            "Get unprivileged system, motherboard, and BIOS identity from /sys/class/dmi/id."
+        ),
+        source="/sys/class/dmi/id",
+        argv=(),
+        requires_privilege=False,
+        python_runner=read_system_dmi,
     ),
     "get_environment_info": ToolSpec(
         tool_id="get_environment_info",
